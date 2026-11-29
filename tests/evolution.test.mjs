@@ -189,3 +189,83 @@ test("mentor sem dados: tudo zerado, sem mentorados", async () => {
   assert.equal(num(d, "horas").value, "0");
   assert.equal(num(d, "nota").value, "—");
 });
+
+test("empresa: propria evolucao e rede ativa so no que envolve a empresa", async () => {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const ts = `${today} 10:00:00`;
+  const co = await newUser("evo-co@x.test", "company");
+  const other = await newUser("evo-co2@x.test", "company");
+  const mt = await newUser("evo-co-mt@x.test", "mentor");
+  const me = await newUser("evo-co-me@x.test", "mentee");
+  const pend = await newUser("evo-co-p@x.test", "mentee");
+  const mm = await newUser("evo-co-mm@x.test", "mentee");
+  await run("INSERT INTO profiles (user_id, data) VALUES (?,?)", co, JSON.stringify({ tools: ["SQL"] }));
+  await run("INSERT INTO profiles (user_id, data) VALUES (?,?)", me, JSON.stringify({ tools: ["Excel"], learnTools: ["SQL"] }));
+  const lMt = await run("INSERT INTO company_links (company_id, member_id, status) VALUES (?,?, 'active')", co, mt);
+  const lMe = await run("INSERT INTO company_links (company_id, member_id, status) VALUES (?,?, 'active')", co, me);
+  await run("INSERT INTO company_links (company_id, member_id, status) VALUES (?,?, 'pending')", co, pend);
+  const lOther = await run("INSERT INTO company_links (company_id, member_id, status) VALUES (?,?, 'active')", other, me);
+  await run("INSERT INTO company_meetings (company_link_id, scheduled_at, duration_minutes, status) VALUES (?,?,30,'completed')", lMt, `${today}T10:00`);
+  await run("INSERT INTO company_meetings (company_link_id, scheduled_at, duration_minutes, status) VALUES (?,?,60,'completed')", lMe, `${today}T11:00`);
+  await run("INSERT INTO company_meetings (company_link_id, scheduled_at, duration_minutes, status) VALUES (?,?,60,'scheduled')", lMe, `${today}T12:00`);
+  await run("INSERT INTO company_meetings (company_link_id, scheduled_at, duration_minutes, status) VALUES (?,?,60,'completed')", lOther, `${today}T13:00`);
+  const ms = await run("INSERT INTO mentorships (mentor_id, mentee_id, status) VALUES (?,?, 'active')", co, mm);
+  await run("INSERT INTO mentorship_meetings (mentorship_id, scheduled_at, duration_minutes, status) VALUES (?,?,60,'completed')", ms, `${today}T14:00`);
+  await run("INSERT INTO learning_goals (mentee_id, title) VALUES (?, 'Meta da empresa')", mm);
+
+  const p1 = await run("INSERT INTO projects (owner_id, kind, title, tools) VALUES (?, 'empresarial', 'Da Empresa', 'SQL')", co);
+  const p2 = await run("INSERT INTO projects (owner_id, kind, title) VALUES (?, 'empresarial', 'Da Outra')", other);
+  await run("INSERT INTO project_applications (project_id, user_id, status, created_at) VALUES (?,?, 'accepted', ?)", p1, me, ts);
+  await run("INSERT INTO project_applications (project_id, user_id, status, created_at) VALUES (?,?, 'pending', ?)", p1, pend, ts);
+  await run("INSERT INTO project_applications (project_id, user_id, status) VALUES (?,?, 'accepted')", p2, me);
+  await run("INSERT INTO project_tasks (project_id, assignee_id, title, status, updated_at) VALUES (?,?, 'T1', 'done', ?)", p1, me, ts);
+  await run("INSERT INTO project_tasks (project_id, assignee_id, title, status, updated_at) VALUES (?,?, 'T2', 'done', ?)", p2, me, ts);
+  const e1 = await run("INSERT INTO events (owner_id, title, modality, starts_at, ends_at) VALUES (?, 'Evento Empresa', 'online', ?, ?)", co, `${today}T09:00`, `${today}T10:00`);
+  const e2 = await run("INSERT INTO events (owner_id, title, modality, starts_at, ends_at) VALUES (?, 'Evento Outra', 'online', ?, ?)", other, `${today}T09:00`, `${today}T10:00`);
+  await run("INSERT INTO event_registrations (event_id, user_id, status, lgpd_accepted_at, checked_in_at) VALUES (?,?, 'approved', ?, ?)", e1, me, ts, ts);
+  await run("INSERT INTO event_registrations (event_id, user_id, status, lgpd_accepted_at, checked_in_at) VALUES (?,?, 'approved', ?, ?)", e2, me, ts, ts);
+  await run("INSERT INTO opportunities (owner_id, type, title) VALUES (?, 'vaga', 'Vaga Junior')", co);
+  await run("INSERT INTO opportunities (owner_id, type, title) VALUES (?, 'open_source', 'Contribua')", co);
+
+  const d = await evo.companyEvolution(co, now);
+  assert.equal(num(d, "rede").value, "3");
+  assert.equal(num(d, "rede").note, "1 mentor · 2 mentorados");
+  assert.equal(num(d, "horas").value, "2,5");
+  assert.equal(num(d, "horas").note, "3 encontros concluidos");
+  assert.equal(num(d, "projetos").note, "1/1 tarefas feitas");
+  assert.equal(num(d, "candidaturas").value, "2");
+  assert.equal(num(d, "candidaturas").note, "1 participante aceito");
+  assert.equal(num(d, "eventos").note, "1 presenca");
+  assert.equal(num(d, "oportunidades").value, "2");
+  assert.equal(num(d, "oportunidades").note, "1 vaga · 1 open source");
+  assert.equal(num(d, "nota").value, "—");
+  assert.deepEqual(d.months.at(-1).values, { encontros: 3, candidaturas: 2, tarefas: 1, presencas: 1 });
+  assert.deepEqual(d.projects.map((p) => [p.title, p.applications, p.participants]), [["Da Empresa", 2, 1]]);
+  assert.deepEqual(d.opportunities.map((o) => o.title).sort(), ["Contribua", "Vaga Junior"]);
+  assert.equal(d.mentorships.length, 1);
+
+  assert.deepEqual(d.network.people.map((p) => p.id).sort(), [mt, me, mm].sort());
+  const pMe = d.network.people.find((p) => p.id === me);
+  assert.deepEqual([pMe.relation, pMe.role, pMe.meetings, pMe.minutes, pMe.goals], ["company", "mentee", 1, 60, null]);
+  assert.deepEqual(pMe.projects.map((p) => p.title), ["Da Empresa"]);
+  assert.deepEqual(pMe.events.map((e) => e.title), ["Evento Empresa"]);
+  assert.deepEqual(pMe.canTeach, ["SQL"]);
+  assert.deepEqual(pMe.practiced, [{ label: "SQL", value: 1 }]);
+  assert.deepEqual(pMe.months.at(-1).values, { encontros: 1, tarefas: 1, entregas: 0, presencas: 1 });
+  const pMm = d.network.people.find((p) => p.id === mm);
+  assert.deepEqual([pMm.relation, pMm.meetings], ["mentorship", 1]);
+  assert.deepEqual(pMm.goals, { total: 1, done: 0, stepsDone: 0, stepsTotal: 0 });
+  assert.deepEqual(d.network.all.at(-1).values, { encontros: 3, tarefas: 1, entregas: 0, presencas: 1 });
+
+  const o = await evo.companyEvolution(other, now);
+  assert.deepEqual(o.network.people.map((p) => p.id), [me]);
+  assert.deepEqual(o.network.people[0].projects.map((p) => p.title), ["Da Outra"]);
+});
+
+test("empresa sem dados: tudo zerado, sem rede", async () => {
+  const d = await evo.companyEvolution(await newUser("evo-co-vazio@x.test", "company"));
+  assert.equal(d.network.people.length, 0);
+  assert.equal(num(d, "rede").value, "0");
+  assert.equal(num(d, "oportunidades").note, undefined);
+});

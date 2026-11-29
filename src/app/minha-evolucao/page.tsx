@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { menteeEvolution, mentorEvolution } from "@/lib/evolution";
-import { MenteeEvolutionView, MentorEvolutionView } from "@/components/evolution";
+import { companyEvolution, menteeEvolution, mentorEvolution } from "@/lib/evolution";
+import { CompanyEvolutionView, MenteeEvolutionView, MentorEvolutionView } from "@/components/evolution";
 import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +20,17 @@ export default async function MinhaEvolucaoPage() {
           Sua evolucao como mentor e a dos seus mentorados, so no que envolve voce. So voce e a administracao da Ponte veem esta pagina.
         </PageHeader>
         <MentorEvolutionView data={data} />
+      </div>
+    );
+  }
+  if (user.role === "company") {
+    const data = await companyEvolution(user.id);
+    return (
+      <div className="pb-10">
+        <PageHeader eyebrow="Acompanhamento" title="Minha evolucao">
+          A evolucao da empresa e a da sua rede, so no que envolve a empresa. So a empresa e a administracao da Ponte veem esta pagina.
+        </PageHeader>
+        <CompanyEvolutionView data={data} />
       </div>
     );
   }

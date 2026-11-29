@@ -5,10 +5,6 @@ test("minha evolucao: so o proprio mentorado ve, e o admin ve a mesma evolucao",
   const anon = await (await browser.newContext({ baseURL: MAIN })).newPage();
   await anon.goto("/minha-evolucao");
   await expect(anon).toHaveURL(/\/login/);
-  const company = await (await browser.newContext({ baseURL: MAIN })).newPage();
-  await login(company, "contato@techcorp.dev");
-  await company.goto("/minha-evolucao");
-  await expect(company).toHaveURL(/\/dashboard$/);
   const [{ id: pedro }] = await sql<{ id: number }>("main", "SELECT id FROM users WHERE email = ?", ["pedro@email.com"]);
   const goal = unique("Meta evolucao");
   await sql("main", "INSERT INTO learning_goals (mentee_id, title) VALUES (?,?)", [pedro, goal]);
@@ -57,6 +53,29 @@ test("minha evolucao do mentor: propria evolucao e mentorados, e o admin ve a me
   await admin.goto(`/admin/usuarios/${carlos}`);
   const evo = admin.getByRole("region", { name: "Evolucao" });
   await expect(evo.getByRole("region", { name: /Meus mentorados/ }).getByRole("list", { name: "Mentorados" }).getByRole("listitem").filter({ hasText: "Maria Clara" })).toHaveCount(1);
+  await admin.setViewportSize({ width: 390, height: 844 });
+  expect(await evo.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("minha evolucao da empresa: propria evolucao e rede, e o admin ve a mesma", async ({ browser }) => {
+  const page = await (await browser.newContext({ baseURL: MAIN })).newPage();
+  await login(page, "contato@techcorp.dev");
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "Ver minha evolucao →" }).click();
+  await expect(page).toHaveURL(/\/minha-evolucao$/);
+  await expect(page.getByRole("list", { name: "Numeros da evolucao" }).locator("li")).toHaveCount(7);
+  await expect(page.getByRole("img", { name: "Evolucao nos ultimos 12 meses" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Suas oportunidades/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Minha rede/ })).toBeVisible();
+  await expectFitsMobile(page);
+
+  const [{ id: company }] = await sql<{ id: number }>("main", "SELECT id FROM users WHERE email = ?", ["contato@techcorp.dev"]);
+  const admin = await (await browser.newContext({ baseURL: MAIN })).newPage();
+  await adminLogin(admin);
+  await admin.goto(`/admin/usuarios/${company}`);
+  const evo = admin.getByRole("region", { name: "Evolucao" });
+  await expect(evo.getByRole("region", { name: /Minha rede/ })).toBeVisible();
+  await expect(evo.getByRole("heading", { name: /Suas oportunidades/ })).toBeVisible();
   await admin.setViewportSize({ width: 390, height: 844 });
   expect(await evo.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });

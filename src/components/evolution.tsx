@@ -1,8 +1,8 @@
 import Link from "next/link";
-import type { EvolutionNumber, MenteeEvolution, MentorEvolution, ToolCount } from "@/lib/evolution";
+import type { CompanyEvolution, EvolutionMentorship, EvolutionMonth, EvolutionNumber, EvolutionSeries, MenteeEvolution, MentoredSummary, MentorEvolution, OwnEvent, OwnProject, ToolCount } from "@/lib/evolution";
 import { PROJECT_STATUS } from "@/lib/catalog";
 import { MonthlyChart, PickChart } from "@/components/evolution-chart";
-import { Badge, Card } from "@/components/ui";
+import { Badge, Card, TYPE_LABELS } from "@/components/ui";
 
 const MENTORSHIP_PT: Record<string, string> = { pending: "Pendente", active: "Ativa", completed: "Concluida" };
 const REGISTRATION_PT: Record<string, string> = { requested: "Aguardando", approved: "Confirmada", waitlist: "Lista de espera", declined: "Recusada" };
@@ -141,8 +141,130 @@ export function MenteeEvolutionView({ data }: { data: MenteeEvolution }) {
   );
 }
 
+function OwnProjectsEvents({ projects, events, withApplications = false }: { projects: OwnProject[]; events: OwnEvent[]; withApplications?: boolean }) {
+  return (
+    <>
+      <Card>
+        <h2 className="font-semibold">Seus projetos ({projects.length})</h2>
+        {projects.length === 0 ? <None /> : (
+          <ul className="mt-3 space-y-4">
+            {projects.map((p) => (
+              <li key={p.id}>
+                <p className="text-sm font-medium [overflow-wrap:anywhere]"><Link href={`/projetos/${p.id}`} className="text-accent hover:underline">{p.title}</Link></p>
+                <p className="text-xs text-muted">{PROJECT_STATUS[p.status as keyof typeof PROJECT_STATUS] ?? p.status} · {withApplications ? `${p.applications} ${p.applications === 1 ? "candidatura" : "candidaturas"} · ` : ""}{p.participants} {p.participants === 1 ? "participante" : "participantes"} · {p.deliveriesApproved} {p.deliveriesApproved === 1 ? "entrega aprovada" : "entregas aprovadas"}</p>
+                <Progress done={p.tasksDone} total={p.tasksTotal} label="Tarefas feitas" />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card>
+        <h2 className="font-semibold">Seus eventos ({events.length})</h2>
+        {events.length === 0 ? <None /> : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {events.map((e) => (
+              <li key={e.id} className="rounded-lg bg-raised px-3 py-2">
+                <p className="font-medium [overflow-wrap:anywhere]"><Link href={`/eventos/${e.id}`} className="text-accent hover:underline">{e.title}</Link></p>
+                <p className="text-xs text-muted">{day(e.starts_at)} · {EVENT_PT[e.status] ?? e.status} · {e.confirmed} {e.confirmed === 1 ? "inscricao confirmada" : "inscricoes confirmadas"} · {e.present} {e.present === 1 ? "presente" : "presentes"}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}
+
+function MentorshipsCard({ items }: { items: EvolutionMentorship[] }) {
+  return (
+    <Card className="lg:col-span-2">
+      <h2 className="font-semibold">Mentorias ({items.length})</h2>
+      {items.length === 0 ? <None /> : (
+        <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          {items.map((m) => (
+            <li key={m.id} className="rounded-lg bg-raised px-3 py-2">
+              <p className="font-medium">{m.name} <span className="text-xs font-normal text-muted">· {MENTORSHIP_PT[m.status] ?? m.status}</span></p>
+              <p className="text-xs text-muted">Desde {day(m.since)} · {m.meetings} {m.meetings === 1 ? "encontro concluido" : "encontros concluidos"} · {hours(m.minutes)} h{m.myRating !== null ? ` · Sua avaliacao: ${m.myRating}/5` : ""}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+const ROLE_PT: Record<string, string> = { mentor: "Mentor(a)", mentee: "Mentorado(a)", company: "Empresa" };
+
+function PeopleSection({ id, title, intro, chartTitle, allLabel, listLabel, group }: {
+  id: string; title: string; intro: string; chartTitle: string; allLabel: string; listLabel: string;
+  group: { series: EvolutionSeries[]; all: EvolutionMonth[]; people: MentoredSummary[] };
+}) {
+  const people = group.people;
+  return (
+    <section aria-labelledby={id} className="space-y-4">
+      <div>
+        <h2 id={id} className="text-lg font-semibold">{title} ({people.length})</h2>
+        <p className="text-xs text-muted">{intro}</p>
+      </div>
+      {people.length === 0 ? <Card><None /></Card> : (
+        <>
+          <Card>
+            <h3 className="mb-3 font-semibold">{chartTitle} mes a mes</h3>
+            <PickChart
+              title={`${chartTitle} nos ultimos 12 meses`}
+              series={group.series}
+              options={[{ key: "all", label: allLabel, months: group.all }, ...people.map((p) => ({ key: String(p.id), label: p.name, months: p.months }))]}
+            />
+          </Card>
+          <ul className="grid gap-4 lg:grid-cols-2" aria-label={listLabel}>
+            {people.map((p) => (
+              <li key={p.id}>
+                <Card>
+                  <p className="font-semibold">{p.name} <span className="text-xs font-normal text-muted">· {p.relation === "company" ? `${ROLE_PT[p.role] ?? p.role} na sua rede desde ${day(p.since)}` : `Mentoria ${MENTORSHIP_PT[p.status]?.toLowerCase() ?? p.status} desde ${day(p.since)}`}</span></p>
+                  <p className="mt-1 text-xs text-muted">{p.meetings} {p.meetings === 1 ? "encontro concluido" : "encontros concluidos"} com voce · {hours(p.minutes)} h</p>
+                  {p.goals ? (
+                    <>
+                      <Progress done={p.goals.done} total={p.goals.total} label="Metas concluidas" />
+                      <Progress done={p.goals.stepsDone} total={p.goals.stepsTotal} label="Etapas feitas" />
+                    </>
+                  ) : <p className="mt-2 text-xs text-muted/80">Metas visiveis so com mentoria ativa.</p>}
+                  <div className="mt-3">
+                    <p className="text-xs text-muted">Projetos em conjunto ({p.projects.length})</p>
+                    {p.projects.length === 0 ? <p className="text-xs text-muted/80">Sem dados ainda.</p> : (
+                      <ul className="space-y-2">
+                        {p.projects.map((pr) => (
+                          <li key={pr.id}>
+                            <p className="text-sm [overflow-wrap:anywhere]"><Link href={`/projetos/${pr.id}`} className="text-accent hover:underline">{pr.title}</Link> <span className="text-xs text-muted">· {pr.deliveriesApproved} {pr.deliveriesApproved === 1 ? "entrega aprovada" : "entregas aprovadas"}</span></p>
+                            <Progress done={pr.myDone} total={pr.myTotal} label="Tarefas dele(a) feitas" />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-xs text-muted">Eventos em conjunto ({p.events.length})</p>
+                    {p.events.length === 0 ? <p className="text-xs text-muted/80">Sem dados ainda.</p> : (
+                      <ul className="space-y-1 text-sm">
+                        {p.events.map((e) => (
+                          <li key={e.id} className="[overflow-wrap:anywhere]"><Link href={`/eventos/${e.id}`} className="text-accent hover:underline">{e.title}</Link> <span className="text-xs text-muted">· {day(e.starts_at)} · {e.present ? "Presente" : "Sem presenca registrada"}</span></li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <Tags label="Ferramentas que domina" items={p.tools} empty="Nao informadas no perfil." />
+                  <Tags label="Quer aprender e voce domina" items={p.canTeach} empty="Nenhuma em comum." />
+                  <ToolBars items={p.practiced} />
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function MentorEvolutionView({ data }: { data: MentorEvolution }) {
-  const people = data.mentored.people;
   return (
     <div className="space-y-6">
       <Numbers items={data.numbers} />
@@ -151,108 +273,48 @@ export function MentorEvolutionView({ data }: { data: MentorEvolution }) {
         <MonthlyChart months={data.months} series={data.series} title="Evolucao nos ultimos 12 meses" />
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <h2 className="font-semibold">Seus projetos ({data.projects.length})</h2>
-          {data.projects.length === 0 ? <None /> : (
-            <ul className="mt-3 space-y-4">
-              {data.projects.map((p) => (
-                <li key={p.id}>
-                  <p className="text-sm font-medium [overflow-wrap:anywhere]"><Link href={`/projetos/${p.id}`} className="text-accent hover:underline">{p.title}</Link></p>
-                  <p className="text-xs text-muted">{PROJECT_STATUS[p.status as keyof typeof PROJECT_STATUS] ?? p.status} · {p.participants} {p.participants === 1 ? "participante" : "participantes"} · {p.deliveriesApproved} {p.deliveriesApproved === 1 ? "entrega aprovada" : "entregas aprovadas"}</p>
-                  <Progress done={p.tasksDone} total={p.tasksTotal} label="Tarefas feitas" />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card>
-          <h2 className="font-semibold">Seus eventos ({data.events.length})</h2>
-          {data.events.length === 0 ? <None /> : (
-            <ul className="mt-3 space-y-2 text-sm">
-              {data.events.map((e) => (
-                <li key={e.id} className="rounded-lg bg-raised px-3 py-2">
-                  <p className="font-medium [overflow-wrap:anywhere]"><Link href={`/eventos/${e.id}`} className="text-accent hover:underline">{e.title}</Link></p>
-                  <p className="text-xs text-muted">{day(e.starts_at)} · {EVENT_PT[e.status] ?? e.status} · {e.confirmed} {e.confirmed === 1 ? "inscricao confirmada" : "inscricoes confirmadas"} · {e.present} {e.present === 1 ? "presente" : "presentes"}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card className="lg:col-span-2">
-          <h2 className="font-semibold">Mentorias ({data.mentorships.length})</h2>
-          {data.mentorships.length === 0 ? <None /> : (
-            <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-              {data.mentorships.map((m) => (
-                <li key={m.id} className="rounded-lg bg-raised px-3 py-2">
-                  <p className="font-medium">{m.name} <span className="text-xs font-normal text-muted">· {MENTORSHIP_PT[m.status] ?? m.status}</span></p>
-                  <p className="text-xs text-muted">Desde {day(m.since)} · {m.meetings} {m.meetings === 1 ? "encontro concluido" : "encontros concluidos"} · {hours(m.minutes)} h{m.myRating !== null ? ` · Sua avaliacao: ${m.myRating}/5` : ""}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        <OwnProjectsEvents projects={data.projects} events={data.events} />
+        <MentorshipsCard items={data.mentorships} />
       </div>
+      <PeopleSection
+        id="meus-mentorados" title="Meus mentorados" listLabel="Mentorados" allLabel="Todos os mentorados" chartTitle="Evolucao dos mentorados"
+        intro="So o que envolve voce: encontros, metas (com mentoria ativa), projetos e eventos em conjunto e ferramentas."
+        group={data.mentored}
+      />
+    </div>
+  );
+}
 
-      <section aria-labelledby="meus-mentorados" className="space-y-4">
-        <div>
-          <h2 id="meus-mentorados" className="text-lg font-semibold">Meus mentorados ({people.length})</h2>
-          <p className="text-xs text-muted">So o que envolve voce: encontros, metas (com mentoria ativa), projetos e eventos em conjunto e ferramentas.</p>
-        </div>
-        {people.length === 0 ? <Card><None /></Card> : (
-          <>
-            <Card>
-              <h3 className="mb-3 font-semibold">Evolucao dos mentorados mes a mes</h3>
-              <PickChart
-                title="Evolucao dos mentorados nos ultimos 12 meses"
-                series={data.mentored.series}
-                options={[{ key: "all", label: "Todos os mentorados", months: data.mentored.all }, ...people.map((p) => ({ key: String(p.id), label: p.name, months: p.months }))]}
-              />
-            </Card>
-            <ul className="grid gap-4 lg:grid-cols-2" aria-label="Mentorados">
-              {people.map((p) => (
-                <li key={p.id}>
-                  <Card>
-                    <p className="font-semibold">{p.name} <span className="text-xs font-normal text-muted">· Mentoria {MENTORSHIP_PT[p.status]?.toLowerCase() ?? p.status} desde {day(p.since)}</span></p>
-                    <p className="mt-1 text-xs text-muted">{p.meetings} {p.meetings === 1 ? "encontro concluido" : "encontros concluidos"} com voce · {hours(p.minutes)} h</p>
-                    {p.goals ? (
-                      <>
-                        <Progress done={p.goals.done} total={p.goals.total} label="Metas concluidas" />
-                        <Progress done={p.goals.stepsDone} total={p.goals.stepsTotal} label="Etapas feitas" />
-                      </>
-                    ) : <p className="mt-2 text-xs text-muted/80">Metas visiveis so com mentoria ativa.</p>}
-                    <div className="mt-3">
-                      <p className="text-xs text-muted">Projetos em conjunto ({p.projects.length})</p>
-                      {p.projects.length === 0 ? <p className="text-xs text-muted/80">Sem dados ainda.</p> : (
-                        <ul className="space-y-2">
-                          {p.projects.map((pr) => (
-                            <li key={pr.id}>
-                              <p className="text-sm [overflow-wrap:anywhere]"><Link href={`/projetos/${pr.id}`} className="text-accent hover:underline">{pr.title}</Link> <span className="text-xs text-muted">· {pr.deliveriesApproved} {pr.deliveriesApproved === 1 ? "entrega aprovada" : "entregas aprovadas"}</span></p>
-                              <Progress done={pr.myDone} total={pr.myTotal} label="Tarefas dele(a) feitas" />
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                    <div className="mt-3">
-                      <p className="text-xs text-muted">Eventos em conjunto ({p.events.length})</p>
-                      {p.events.length === 0 ? <p className="text-xs text-muted/80">Sem dados ainda.</p> : (
-                        <ul className="space-y-1 text-sm">
-                          {p.events.map((e) => (
-                            <li key={e.id} className="[overflow-wrap:anywhere]"><Link href={`/eventos/${e.id}`} className="text-accent hover:underline">{e.title}</Link> <span className="text-xs text-muted">· {day(e.starts_at)} · {e.present ? "Presente" : "Sem presenca registrada"}</span></li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                    <Tags label="Ferramentas que domina" items={p.tools} empty="Nao informadas no perfil." />
-                    <Tags label="Quer aprender e voce domina" items={p.canTeach} empty="Nenhuma em comum." />
-                    <ToolBars items={p.practiced} />
-                  </Card>
+export function CompanyEvolutionView({ data }: { data: CompanyEvolution }) {
+  return (
+    <div className="space-y-6">
+      <Numbers items={data.numbers} />
+      <Card>
+        <h2 className="mb-3 font-semibold">Evolucao mes a mes</h2>
+        <MonthlyChart months={data.months} series={data.series} title="Evolucao nos ultimos 12 meses" />
+      </Card>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <OwnProjectsEvents projects={data.projects} events={data.events} withApplications />
+        <Card>
+          <h2 className="font-semibold">Suas oportunidades ({data.opportunities.length})</h2>
+          {data.opportunities.length === 0 ? <None /> : (
+            <ul className="mt-3 space-y-2 text-sm">
+              {data.opportunities.map((o) => (
+                <li key={o.id} className="rounded-lg bg-raised px-3 py-2">
+                  <p className="font-medium [overflow-wrap:anywhere]">{o.title}</p>
+                  <p className="text-xs text-muted">{TYPE_LABELS[o.type] ?? o.type} · Publicada em {day(o.created_at)}</p>
                 </li>
               ))}
             </ul>
-          </>
-        )}
-      </section>
+          )}
+        </Card>
+        {data.mentorships.length > 0 && <MentorshipsCard items={data.mentorships} />}
+      </div>
+      <PeopleSection
+        id="minha-rede" title="Minha rede" listLabel="Pessoas da rede" allLabel="Toda a rede" chartTitle="Evolucao da rede"
+        intro="So o que envolve a empresa: encontros, metas (com mentoria ativa), projetos e eventos em conjunto e ferramentas."
+        group={data.network}
+      />
     </div>
   );
 }

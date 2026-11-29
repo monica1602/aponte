@@ -495,7 +495,7 @@ export default async function DashboardPage({
       <Card>
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-semibold">Meu impacto</h2>
-          {(user.role === "mentee" || user.role === "mentor") && <Link href="/minha-evolucao" className="text-xs text-accent hover:underline">Ver minha evolucao →</Link>}
+          {(user.role === "mentee" || user.role === "mentor" || user.role === "company") && <Link href="/minha-evolucao" className="text-xs text-accent hover:underline">Ver minha evolucao →</Link>}
         </div>
         <p className="mt-1 text-xs text-muted">So voce ve estes numeros, a menos que escolha mostra-los no seu perfil publico.</p>
         <ImpactGrid items={impact} />
