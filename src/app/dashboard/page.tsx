@@ -493,7 +493,10 @@ export default async function DashboardPage({
       )}
 
       <Card>
-        <h2 className="font-semibold">Meu impacto</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-semibold">Meu impacto</h2>
+          {user.role === "mentee" && <Link href="/minha-evolucao" className="text-xs text-accent hover:underline">Ver minha evolucao →</Link>}
+        </div>
         <p className="mt-1 text-xs text-muted">So voce ve estes numeros, a menos que escolha mostra-los no seu perfil publico.</p>
         <ImpactGrid items={impact} />
         <form action={setImpactVisibility} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
