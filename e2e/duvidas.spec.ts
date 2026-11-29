@@ -28,6 +28,8 @@ test("chat: visitante recebe resposta com fonte, 'nao sei' com as 2 opcoes e o e
   expect(call.prompt).toContain('<fonte id="sobre" titulo="Sobre">');
   expect(call.prompt).toContain("Conexão entre gerações");
   expect(call.prompt).toContain("# Como usar a Ponte");
+  expect(call.prompt).toContain('<fonte id="duvidas-frequentes" titulo="Dúvidas frequentes">');
+  expect(call.prompt).toContain("Esqueci minha senha. E agora?");
   expect(call.prompt).not.toContain("Administracao");
   expect(call.prompt.endsWith("PERGUNTA:\nComo peço uma mentoria?")).toBe(true);
   expect(call.system).toContain("nao invente nada");
@@ -44,7 +46,7 @@ test("chat: visitante recebe resposta com fonte, 'nao sei' com as 2 opcoes e o e
   await expect(page.getByLabel("Descrição")).toHaveValue("Quanto custa usar a Ponte?");
   await expect(page.getByRole("link", { name: "Tire sua dúvida no chat" })).toHaveAttribute("href", "/duvidas");
 
-  await page.getByRole("navigation", { name: "Rodape" }).getByRole("link", { name: "Dúvidas" }).click();
+  await page.getByRole("navigation", { name: "Rodape" }).getByRole("link", { name: "Dúvidas", exact: true }).click();
   await expect(page).toHaveURL(/\/duvidas$/);
   await expect(page.getByRole("heading", { level: 1, name: "Pergunte para a Ponte" })).toBeVisible();
   await expect(page.getByRole("button", { name: "? Tire sua dúvida" })).toHaveCount(0);
@@ -94,7 +96,7 @@ test("chat: esperar a equipe, aviso ao admin, resposta no Admin e aviso no sino 
 
   const admin = await (await browser.newContext({ baseURL: MAIN })).newPage();
   await adminLogin(admin);
-  await admin.getByRole("navigation", { name: "Administracao" }).getByRole("link", { name: "Dúvidas" }).click();
+  await admin.getByRole("navigation", { name: "Administracao" }).getByRole("link", { name: "Dúvidas", exact: true }).click();
   await expect(admin).toHaveURL(/\/admin\/duvidas$/);
   const card = admin.locator("div").filter({ hasText: question }).filter({ has: admin.getByRole("button", { name: "Responder" }) }).last();
   await card.getByRole("textbox").fill("Ainda não, mas o site funciona bem no celular.");

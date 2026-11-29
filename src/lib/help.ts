@@ -24,6 +24,7 @@ export const HELP_SOURCES: HelpSource[] = [
   { id: "privacidade", label: "Privacidade", path: "/privacidade" },
   { id: "conduta", label: "Código de Conduta", path: "/conduta" },
   { id: "contatos", label: "Contatos", path: "/contatos" },
+  { id: "duvidas-frequentes", label: "Dúvidas frequentes", path: "/duvidas-frequentes" },
   { id: "como-usar", label: "Como usar a Ponte", path: null },
 ];
 
