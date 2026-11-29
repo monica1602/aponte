@@ -36,13 +36,13 @@ test("conta sem aceite fica pendente ate gravar a versao em vigor", async () => 
 });
 
 test("versao nova pede novo aceite so do documento que mudou", () => {
-  assert.deepEqual(versions.docsBehind({ terms: 2, privacy: 3, conduct: 1 }), []);
+  assert.deepEqual(versions.docsBehind({ terms: 2, privacy: 4, conduct: 1 }), []);
   assert.deepEqual(versions.docsBehind({ terms: 2, conduct: 1 }), ["privacy"]);
-  assert.deepEqual(versions.docsBehind({ terms: 1, privacy: 3, conduct: 1 }), ["terms"]);
+  assert.deepEqual(versions.docsBehind({ terms: 1, privacy: 4, conduct: 1 }), ["terms"]);
   versions.LEGAL_VERSIONS.terms.push({ version: 3, effectiveFrom: "2027-01-01", summary: "teste" });
   try {
-    assert.deepEqual(versions.docsBehind({ terms: 2, privacy: 3, conduct: 1 }), ["terms"]);
-    assert.deepEqual(versions.docsBehind({ terms: 3, privacy: 3, conduct: 1 }), []);
+    assert.deepEqual(versions.docsBehind({ terms: 2, privacy: 4, conduct: 1 }), ["terms"]);
+    assert.deepEqual(versions.docsBehind({ terms: 3, privacy: 4, conduct: 1 }), []);
   } finally {
     versions.LEGAL_VERSIONS.terms.pop();
   }

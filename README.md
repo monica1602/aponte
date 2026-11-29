@@ -238,6 +238,9 @@ Na Vercel o banco precisa ser PostgreSQL: o disco das funcoes serverless e tempo
    projetos e atualizacoes de perfil), cadastre `ADMIN_WHATSAPP` (numero com DDI, ex.: `5511999999999`)
    e `CALLMEBOT_API_KEY` (chave gratuita do CallMeBot). As mensagens levam so nomes, sem e-mails.
    Os mesmos avisos vao por e-mail para `ADMIN_ALERT_EMAIL` quando `RESEND_API_KEY` estiver configurada.
+   Para o chat de duvidas responder com IA, cadastre `GEMINI_API_KEY` (chave gratuita em
+   https://aistudio.google.com/apikey). Opcional: `GEMINI_MODEL` (padrao `gemini-2.5-flash`). Sem a chave,
+   o chat sempre oferece as 2 opcoes: esperar a equipe (Admin -> Duvidas) ou enviar por e-mail.
    Para os PDFs de certificado sairem com assinatura digital da Ponte, cadastre
    `CERTIFICATE_SIGNING_P12` (arquivo `.p12` do certificado em base64) e
    `CERTIFICATE_SIGNING_PASSWORD` (senha do arquivo). Sem elas, o PDF sai sem assinatura.
@@ -492,6 +495,7 @@ Depois de cada troca, abra https://aponte-eight.vercel.app/api/saude e confira `
 | `CERTIFICATE_SIGNING_P12` e `CERTIFICATE_SIGNING_PASSWORD` | Gere um `.p12` novo com os comandos de "Publicar na Vercel" e uma senha nova | Vercel (as 2 juntas) | 1. Edite as 2. 2. Redeploy. 3. Baixe um PDF de certificado e confira a assinatura. Os PDFs ja baixados continuam com a assinatura antiga; o link de validacao continua valendo. |
 | `CRON_SECRET` | Crie um texto aleatorio longo (ex.: `openssl rand -hex 32`) | Vercel | 1. Edite. 2. Redeploy. A Vercel passa a enviar o novo no proximo lembrete diario. |
 | `GOOGLE_CLIENT_SECRET` | Google Cloud Console -> **APIs e servicos -> Credenciais** -> cliente OAuth -> **Adicionar chave secreta** | Vercel | 1. Crie a nova. 2. Edite e faca o Redeploy. 3. Teste "Entrar com Google". 4. Desative a chave antiga no Google. |
+| `GEMINI_API_KEY` | Google AI Studio -> **API keys** -> **Create API key** | Vercel | 1. Crie a nova. 2. Edite e faca o Redeploy. 3. Pergunte algo no chat de duvidas. 4. Apague a chave antiga no AI Studio. |
 | `CALLMEBOT_API_KEY` | CallMeBot: peca uma chave nova pelo WhatsApp, como no cadastro inicial | Vercel | 1. Edite. 2. Redeploy. Os avisos de WhatsApp ao admin passam a usar a nova. |
 | `BACKUP_DATABASE_URL` | O mesmo endereco novo do banco (linha `DATABASE_URL`) | GitHub | Sempre junto com a troca da senha do banco. |
 | `BACKUP_PASSPHRASE` | Crie uma senha longa | GitHub | Veja "Trocar a senha da criptografia". Guarde a antiga por 30 dias para abrir as copias anteriores. |

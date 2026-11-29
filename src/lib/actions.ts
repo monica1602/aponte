@@ -466,6 +466,7 @@ export async function deleteAccount(formData: FormData) {
   await getDb().prepare("DELETE FROM legal_acceptances WHERE user_id = ?").run(user.id);
   await getDb().prepare("DELETE FROM consent_events WHERE user_id = ?").run(user.id);
   await getDb().prepare("DELETE FROM data_requests WHERE user_id = ?").run(user.id);
+  await getDb().prepare("DELETE FROM help_questions WHERE user_id = ?").run(user.id);
   await getDb().prepare("DELETE FROM email_changes WHERE user_id = ?").run(user.id);
   await getDb().prepare("DELETE FROM certificate_history WHERE certificate_id IN (SELECT id FROM certificates WHERE user_id = ?)").run(user.id);
   await getDb().prepare("UPDATE messages SET body = NULL WHERE sender_id = ?").run(user.id);

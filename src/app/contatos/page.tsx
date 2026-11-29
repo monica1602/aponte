@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Eyebrow } from "@/components/ui";
 import { ContactForm } from "@/components/contact-form";
 import { InstagramIcon, LinkedinIcon, MailIcon } from "@/components/contact-icons";
-import { CONTACT } from "@/lib/contact";
+import { CONTACT, CONTACT_MAX, CONTACT_TYPES } from "@/lib/contact";
 import { getSessionUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Contatos — Ponte" };
@@ -13,8 +14,11 @@ const CHANNELS = [
   { label: "LinkedIn", value: CONTACT.linkedinName, href: CONTACT.linkedin, Icon: LinkedinIcon },
 ];
 
-export default async function ContatosPage() {
+export default async function ContatosPage({ searchParams }: { searchParams: Promise<{ tipo?: string; mensagem?: string }> }) {
+  const sp = await searchParams;
   const user = await getSessionUser();
+  const type = (CONTACT_TYPES as readonly string[]).includes(sp.tipo ?? "") ? sp.tipo : undefined;
+  const message = typeof sp.mensagem === "string" ? sp.mensagem.slice(0, CONTACT_MAX.message) : "";
   return (
     <div className="grid gap-12 py-12 lg:grid-cols-[1fr_1px_1.5fr] lg:gap-14">
       <section aria-labelledby="contatos-titulo">
@@ -42,11 +46,14 @@ export default async function ContatosPage() {
             </li>
           ))}
         </ul>
+        <p className="mt-10 text-sm text-muted">
+          Prefere uma resposta na hora? <Link href="/duvidas" className="font-semibold text-accent hover:underline">Tire sua dúvida no chat</Link>.
+        </p>
       </section>
       <div aria-hidden="true" className="h-px bg-line lg:h-auto lg:w-px" />
       <section aria-labelledby="mensagem-titulo" className="lg:pt-10">
         <h2 id="mensagem-titulo" className="text-2xl font-bold tracking-tight">Envie uma mensagem</h2>
-        <ContactForm name={user?.name ?? ""} email={user?.email ?? ""} />
+        <ContactForm name={user?.name ?? ""} email={user?.email ?? ""} type={type} message={message} />
       </section>
     </div>
   );

@@ -10,6 +10,7 @@ import { unreadMessageCount } from "@/lib/messages";
 import { Suspense } from "react";
 import { MobileMenuCloser } from "@/components/mobile-menu-closer";
 import { FormKeeper } from "@/components/form-keeper";
+import { HelpWidget } from "@/components/help-widget";
 import { InstagramIcon, LinkedinIcon } from "@/components/contact-icons";
 import { CONTACT } from "@/lib/contact";
 import "./globals.css";
@@ -254,6 +255,7 @@ export default async function RootLayout({
                 <Link href="/sobre" className="hover:text-fg">Sobre</Link>
                 <Link href="/quem-somos" className="hover:text-fg">Quem somos</Link>
                 <Link href="/contatos" className="hover:text-fg">Contatos</Link>
+                <Link href="/duvidas" className="hover:text-fg">Dúvidas</Link>
                 <Link href="/sou-mentor" className="hover:text-fg">Sou Mentor</Link>
                 <Link href="/sou-mentorado" className="hover:text-fg">Sou Mentorado</Link>
                 <Link href="/sou-empresa" className="hover:text-fg">Sou Empresa</Link>
@@ -273,6 +275,7 @@ export default async function RootLayout({
             </div>
           </div>
         </footer>
+        <HelpWidget loggedIn={!!user} />
       </body>
     </html>
   );

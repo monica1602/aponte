@@ -5,9 +5,9 @@ import { sendContactMessage } from "@/lib/contact-actions";
 import { CONTACT_MAX, CONTACT_TYPES, type ContactState } from "@/lib/contact";
 import { btnCls, inputCls } from "@/components/ui";
 
-export function ContactForm({ name = "", email = "" }: { name?: string; email?: string }) {
+export function ContactForm({ name = "", email = "", type, message = "" }: { name?: string; email?: string; type?: string; message?: string }) {
   const [state, action, pending] = useActionState<ContactState, FormData>(sendContactMessage, {});
-  const f = state.fields ?? { name, email, type: CONTACT_TYPES[0], message: "" };
+  const f = state.fields ?? { name, email, type: type ?? CONTACT_TYPES[0], message };
   return (
     <form key={JSON.stringify(state.fields ?? null)} action={action} className="mt-6 space-y-5">
       {state.ok && (

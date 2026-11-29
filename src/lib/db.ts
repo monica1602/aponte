@@ -597,6 +597,15 @@ CREATE TABLE IF NOT EXISTS data_requests (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   answered_at TEXT
 );
+CREATE TABLE IF NOT EXISTS help_questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','answered')),
+  answer TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  answered_at TEXT
+);
 CREATE TABLE IF NOT EXISTS admin_deletions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   entity_type TEXT NOT NULL,
