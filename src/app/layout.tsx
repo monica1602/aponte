@@ -11,7 +11,7 @@ import { Suspense } from "react";
 import { MobileMenuCloser } from "@/components/mobile-menu-closer";
 import { FormKeeper } from "@/components/form-keeper";
 import { HelpWidget } from "@/components/help-widget";
-import { InstagramIcon, LinkedinIcon } from "@/components/contact-icons";
+import { InstagramIcon, LinkedinIcon, MailIcon } from "@/components/contact-icons";
 import { CONTACT } from "@/lib/contact";
 import "./globals.css";
 
@@ -245,10 +245,12 @@ export default async function RootLayout({
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-xs text-muted/70">
             <div className="flex flex-col items-center justify-between gap-3 lg:flex-row">
               <span className="text-center">Ponte — conecta quem quer aprender com quem pode ensinar.</span>
-              <nav aria-label="Redes" className="flex items-center gap-3">
-                <a href={`mailto:${CONTACT.email}`} className="hover:text-fg">{CONTACT.email}</a>
-                <a href={CONTACT.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram da Ponte" className="hover:text-fg"><InstagramIcon /></a>
-                <a href={CONTACT.linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn da Ponte" className="hover:text-fg"><LinkedinIcon /></a>
+              <nav aria-label="Redes">
+                <ul className="flex flex-col gap-2">
+                  <li><a href={`mailto:${CONTACT.email}`} className="flex items-center gap-2 hover:text-fg"><MailIcon />{CONTACT.email}</a></li>
+                  <li><a href={CONTACT.instagram} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-fg"><InstagramIcon />{CONTACT.instagramHandle}</a></li>
+                  <li><a href={CONTACT.linkedin} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-fg"><LinkedinIcon />{CONTACT.linkedinName}</a></li>
+                </ul>
               </nav>
             </div>
             <div className="flex flex-col items-center justify-between gap-3 lg:flex-row">

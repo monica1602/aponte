@@ -12,8 +12,8 @@ test("pagina Contatos: menu, rodape, envio para o e-mail da Ponte, recusa e limi
   await sql("main", "DELETE FROM auth_attempts WHERE action = 'contact_message'");
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "pessoasepontes@gmail.com" })).toHaveAttribute("href", "mailto:pessoasepontes@gmail.com");
-  await expect(footer.getByRole("link", { name: "Instagram da Ponte" })).toHaveAttribute("href", "https://www.instagram.com/pessoasepontes/");
-  await expect(footer.getByRole("link", { name: "LinkedIn da Ponte" })).toHaveAttribute("href", "https://www.linkedin.com/company/pessoas-e-pontes/");
+  await expect(footer.getByRole("link", { name: "@pessoasepontes" })).toHaveAttribute("href", "https://www.instagram.com/pessoasepontes/");
+  await expect(footer.getByRole("link", { name: "Pessoas e Pontes" })).toHaveAttribute("href", "https://www.linkedin.com/company/pessoas-e-pontes/");
   await page.getByRole("navigation", { name: "Rodape" }).getByRole("link", { name: "Contatos" }).click();
   await expect(page).toHaveURL(/\/contatos$/);
   await page.goto("/eventos");
