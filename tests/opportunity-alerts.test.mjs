@@ -76,3 +76,51 @@ test("sem skills ou com perfil de quem publicou nao publico, ninguem e avisado",
   await db.getDb().prepare("UPDATE users SET public_profile_consent = 0 WHERE id = ?").run(owner);
   assert.deepEqual((await publish(owner, "Clojure")).notified, []);
 });
+
+let projSeq = 0;
+async function newProject(ownerId, tools, { status = "aberto", visibility = "public", kind = "educacional" } = {}) {
+  const r = await db.getDb().prepare(
+    "INSERT INTO projects (owner_id, kind, title, tools, status, visibility) VALUES (?,?,?,?,?,?)"
+  ).run(ownerId, kind, `Projeto ${++projSeq}`, tools, status, visibility);
+  return Number(r.lastInsertRowid);
+}
+
+test("projeto publico e aberto avisa uma unica vez quem domina uma ferramenta", async () => {
+  const owner = await newUser("mentor");
+  const a = await newUser("mentee", ["Kotlin", "Swift"]);
+  const b = await newUser("mentee", ["Kotlin"]);
+  const blocked = await newUser("mentee", ["Kotlin"]);
+  const other = await newUser("mentee", ["Perl"]);
+  await db.getDb().prepare("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (?,?)").run(blocked, owner);
+  const id = await newProject(owner, "Kotlin,Swift");
+  const r = await alerts.alertProjectMatches(id);
+  assert.deepEqual(r.notified, [a, b]);
+  for (const x of [blocked, other, owner]) assert.ok(!r.notified.includes(x));
+  const n = await db.getDb().prepare("SELECT body, link FROM notifications WHERE user_id = ? AND link = ?").get(a, alerts.projectAlertLink(id));
+  assert.equal(n.body, `Novo projeto compativel: Projeto ${projSeq} (Kotlin, Swift)`);
+  assert.deepEqual((await alerts.alertProjectMatches(id)).notified, []);
+});
+
+test("rascunho, so para cadastrados e particular nao avisam; avisa quando o rascunho abre", async () => {
+  const owner = await newUser("company");
+  const m = await newUser("mentee", ["Dart"]);
+  const draft = await newProject(owner, "Dart", { status: "rascunho" });
+  const members = await newProject(owner, "Dart", { visibility: "invite" });
+  const priv = await newProject(owner, "Dart", { visibility: "private" });
+  const running = await newProject(owner, "Dart", { status: "andamento" });
+  for (const id of [draft, members, priv, running]) assert.deepEqual((await alerts.alertProjectMatches(id)).notified, []);
+  await db.getDb().prepare("UPDATE projects SET status = 'aberto' WHERE id = ?").run(draft);
+  assert.deepEqual((await alerts.alertProjectMatches(draft)).notified, [m]);
+});
+
+test("os 3 e-mails por dia somam oportunidades e projetos", async () => {
+  const owner = await newUser("mentor");
+  const m = await newUser("mentee", ["Lua"]);
+  const now = Date.now();
+  await publish(owner, "Lua", now);
+  await publish(owner, "Lua", now);
+  assert.ok((await alerts.alertProjectMatches(await newProject(owner, "Lua"), now)).emailed.includes(m));
+  assert.ok(!(await publish(owner, "Lua", now)).emailed.includes(m));
+  const p = await alerts.alertProjectMatches(await newProject(owner, "Lua"), now);
+  assert.ok(p.notified.includes(m) && !p.emailed.includes(m));
+});
