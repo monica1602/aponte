@@ -48,6 +48,9 @@ test("eventos de mentorados: criar, convidar, aprovacao do admin e inscricao do 
   await expect(carlos.getByText(title)).toBeVisible();
   const note = await sql<{ n: number }>("main", "SELECT COUNT(*) AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? AND n.link = ?", ["carlos@ponte.dev", `/eventos/${eventId}`]);
   expect(Number(note[0].n)).toBe(1);
+  const network = (email: string) => sql<{ n: number }>("main", "SELECT COUNT(*) AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? AND n.link = ?", [email, `/eventos/${eventId}#evento-da-rede`]);
+  expect(Number((await network("ana@ponte.dev"))[0].n)).toBe(1);
+  expect(Number((await network("carlos@ponte.dev"))[0].n)).toBe(0);
   await carlos.goto(`/eventos/${eventId}`);
   await expect(carlos.getByText("Maria Clara convidou voce para este evento.")).toBeVisible();
   const request = carlos.locator("form").filter({ has: carlos.locator("input[name=lgpd]") });

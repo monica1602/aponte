@@ -49,7 +49,7 @@ import {
 } from "./my-data";
 import { MESSAGE_EMAIL_GAP_MIN, MESSAGE_LIMIT, canMessageDirect, conversationBetween, getConversation, messageProblem, otherOf, pair, type ConversationRow } from "./messages";
 import { MENTEE_EVENT_CATEGORIES } from "./catalog";
-import { PENDING_EVENTS_MAX, REJECT_REASON_MAX, addInvite as addEventInvite, approveEvent, declineInvite, pendingEventCount, rejectEvent } from "./event-invites";
+import { PENDING_EVENTS_MAX, REJECT_REASON_MAX, addInvite as addEventInvite, alertEventNetwork, approveEvent, declineInvite, pendingEventCount, rejectEvent } from "./event-invites";
 import { DELETE_KINDS, DELETE_KIND_PT, DELETE_REASON_MAX, deleteAsAdmin, type DeleteKind } from "./admin-delete";
 import { adminConfirmEmail, createVerificationToken, sendVerificationEmail, markVerificationUsed, verificationTarget } from "./email-verification";
 
@@ -858,6 +858,7 @@ export async function createEvent(formData: FormData) {
     );
   const eventId = Number(result.lastInsertRowid);
   await audit(user.id, "event.created", "event", eventId);
+  if (!mentee) await alertEventNetwork(eventId);
   if (mentee) {
     await alertAdmin(`Evento aguardando aprovacao: "${title}" por ${user.name} (${ROLE_PT[user.role] ?? user.role}). Aprove ou recuse em Admin > Eventos.`);
     back(`/eventos/${eventId}`, "msg", "Evento enviado para a aprovacao da administracao. Ja pode convidar pessoas: os convites saem quando ele for aprovado.");
