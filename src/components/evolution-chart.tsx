@@ -25,7 +25,7 @@ export function MonthlyChart({ months, series, title }: { months: EvolutionMonth
   const W = 640, H = 240, L = 30, B = 26, T = 10;
   const active = series.filter((s) => on[s.key]);
   const max = Math.max(1, ...points.flatMap((p) => active.map((s) => p.values[s.key])));
-  const x = (i: number) => L + (points.length <= 1 ? (W - L) / 2 : (i * (W - L - 10)) / (points.length - 1));
+  const x = (i: number) => L + (points.length <= 1 ? (W - L) / 2 : (i * (W - L - 26)) / (points.length - 1));
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
   const ticks = [...new Set([0, Math.round(max / 2), max])];
   const h = hover !== null ? points[hover] : null;
