@@ -98,3 +98,20 @@ export function MonthlyChart({ months, series, title }: { months: EvolutionMonth
     </div>
   );
 }
+
+export function PickChart({ options, series, title }: { options: { key: string; label: string; months: EvolutionMonth[] }[]; series: EvolutionSeries[]; title: string }) {
+  const [pick, setPick] = useState(options[0]?.key ?? "");
+  const current = options.find((o) => o.key === pick) ?? options[0];
+  if (!current) return <p className="text-sm text-muted">Sem dados ainda.</p>;
+  return (
+    <div>
+      <label className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+        Ver
+        <select value={pick} onChange={(e) => setPick(e.target.value)} className="rounded-md border border-line bg-surface px-2 py-1 text-sm text-fg">
+          {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        </select>
+      </label>
+      <MonthlyChart key={current.key} months={current.months} series={series} title={title} />
+    </div>
+  );
+}

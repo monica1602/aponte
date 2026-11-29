@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { getDb, getProfile } from "./db";
 import { REVIEW_MIN_SHOW } from "./reviews";
 
 export type EvolutionNumber = { key: string; label: string; value: string; note?: string };
@@ -125,4 +125,191 @@ export async function menteeEvolution(userId: number, now = new Date()): Promise
   ];
 
   return { numbers, series: MENTEE_SERIES, months: monthlyCounts(series, lastMonths(now)), projects, mentorships, events, goals };
+}
+
+export const MENTOR_SERIES: EvolutionSeries[] = [
+  { key: "encontros", label: "Encontros concluidos", color: "#f472b6" },
+  { key: "mentorias", label: "Mentorias concluidas", color: "#fb923c" },
+  { key: "presencas", label: "Presencas nos seus eventos", color: "#7dd3fc" },
+  { key: "tarefas", label: "Tarefas nos seus projetos", color: "#34d399" },
+  { key: "certificados", label: "Certificados emitidos", color: "#fbbf24" },
+];
+
+export const MENTORED_SERIES: EvolutionSeries[] = [
+  { key: "encontros", label: "Encontros com voce", color: "#f472b6" },
+  { key: "tarefas", label: "Tarefas em conjunto", color: "#34d399" },
+  { key: "entregas", label: "Entregas aprovadas", color: "#a78bfa" },
+  { key: "presencas", label: "Presencas em conjunto", color: "#7dd3fc" },
+];
+
+export type OwnProject = { id: number; title: string; status: string; tasksDone: number; tasksTotal: number; participants: number; deliveriesApproved: number };
+export type OwnEvent = { id: number; title: string; starts_at: string; status: string; confirmed: number; present: number };
+export type ToolCount = { label: string; value: number };
+export type MentoredSummary = {
+  id: number; name: string; status: string; since: string; meetings: number; minutes: number;
+  goals: { done: number; total: number; stepsDone: number; stepsTotal: number } | null;
+  projects: { id: number; title: string; status: string; myDone: number; myTotal: number; deliveriesApproved: number }[];
+  events: { id: number; title: string; starts_at: string; present: boolean }[];
+  tools: string[]; learnTools: string[]; canTeach: string[]; practiced: ToolCount[];
+  months: EvolutionMonth[];
+};
+export type MentorEvolution = {
+  numbers: EvolutionNumber[]; series: EvolutionSeries[]; months: EvolutionMonth[];
+  projects: OwnProject[]; events: OwnEvent[]; mentorships: EvolutionMentorship[];
+  mentored: { series: EvolutionSeries[]; all: EvolutionMonth[]; people: MentoredSummary[] };
+};
+
+export function sumMonths(list: EvolutionMonth[][], months: string[]): EvolutionMonth[] {
+  return months.map((month, i) => {
+    const values: Record<string, number> = {};
+    for (const ms of list) for (const [k, v] of Object.entries(ms[i]?.values ?? {})) values[k] = (values[k] ?? 0) + v;
+    return { month, values };
+  });
+}
+
+/** Ferramentas dos projetos em conjunto, pesadas pelas tarefas concluidas do mentorado em cada projeto. */
+export function practicedTools(projects: { tools: string; done: number }[]): ToolCount[] {
+  const tally = new Map<string, number>();
+  for (const p of projects) if (p.done > 0) for (const t of p.tools.split(",").map((x) => x.trim()).filter(Boolean)) tally.set(t, (tally.get(t) ?? 0) + p.done);
+  return [...tally].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+}
+
+/** Evolucao de um mentor e dos seus mentorados, so no que envolve o mentor: para o proprio mentor e para o admin. */
+export async function mentorEvolution(mentorId: number, now = new Date()): Promise<MentorEvolution> {
+  const db = getDb();
+  const u = mentorId;
+  const dates = async (sql: string, ...args: number[]) => ((await db.prepare(sql).all(...args)) as { d: string | null }[]).map((r) => r.d);
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const months = lastMonths(now);
+
+  const series = {
+    encontros: await dates(
+      `SELECT mm.scheduled_at AS d FROM mentorship_meetings mm JOIN mentorships m ON m.id = mm.mentorship_id
+       WHERE m.mentor_id = ? AND mm.status = 'completed'`, u),
+    mentorias: await dates("SELECT completed_at AS d FROM mentorships WHERE mentor_id = ? AND completed_at IS NOT NULL", u),
+    presencas: await dates(
+      `SELECT r.checked_in_at AS d FROM event_registrations r JOIN events e ON e.id = r.event_id
+       WHERE e.owner_id = ? AND r.status = 'approved' AND r.checked_in_at IS NOT NULL`, u),
+    tarefas: await dates("SELECT t.updated_at AS d FROM project_tasks t JOIN projects p ON p.id = t.project_id WHERE p.owner_id = ? AND t.status = 'done'", u),
+    certificados: await dates("SELECT issued_at AS d FROM certificates WHERE issued_by = ? AND revoked_at IS NULL", u),
+  };
+
+  const mentorships = ((await db.prepare(
+    `SELECT m.id, m.mentee_id, u.name, m.status, m.created_at,
+       (SELECT COUNT(*) FROM mentorship_meetings mm WHERE mm.mentorship_id = m.id AND mm.status = 'completed') AS meetings,
+       (SELECT COALESCE(SUM(mm.duration_minutes), 0) FROM mentorship_meetings mm WHERE mm.mentorship_id = m.id AND mm.status = 'completed') AS minutes,
+       (SELECT r.rating FROM reviews r WHERE r.kind = 'mentorship' AND r.mentorship_id = m.id AND r.author_id = m.mentor_id) AS my_rating
+     FROM mentorships m JOIN users u ON u.id = m.mentee_id
+     WHERE m.mentor_id = ? ORDER BY CASE m.status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, m.created_at DESC`
+  ).all(u)) as Record<string, unknown>[])
+    .map((r) => ({
+      id: num(r.id), menteeId: num(r.mentee_id), name: String(r.name), status: String(r.status), since: String(r.created_at).slice(0, 10),
+      meetings: num(r.meetings), minutes: num(r.minutes), myRating: r.my_rating === null || r.my_rating === undefined ? null : num(r.my_rating),
+    }));
+
+  const projects = ((await db.prepare(
+    `SELECT p.id, p.title, p.status,
+       (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id AND t.status = 'done') AS tasks_done,
+       (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id) AS tasks_total,
+       (SELECT COUNT(*) FROM project_applications pa WHERE pa.project_id = p.id AND pa.status = 'accepted') AS participants,
+       (SELECT COUNT(*) FROM project_deliveries d JOIN project_tasks t ON t.id = d.task_id WHERE t.project_id = p.id AND d.status = 'approved') AS deliveries
+     FROM projects p WHERE p.owner_id = ? ORDER BY p.updated_at DESC, p.id DESC`
+  ).all(u)) as Record<string, unknown>[])
+    .map((r) => ({
+      id: num(r.id), title: String(r.title), status: String(r.status), tasksDone: num(r.tasks_done), tasksTotal: num(r.tasks_total),
+      participants: num(r.participants), deliveriesApproved: num(r.deliveries),
+    }));
+
+  const events = ((await db.prepare(
+    `SELECT e.id, e.title, e.starts_at, e.status,
+       (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.status = 'approved') AS confirmed,
+       (SELECT COUNT(*) FROM event_registrations r WHERE r.event_id = e.id AND r.status = 'approved' AND r.checked_in_at IS NOT NULL) AS present
+     FROM events e WHERE e.owner_id = ? ORDER BY e.starts_at DESC`
+  ).all(u)) as Record<string, unknown>[])
+    .map((r) => ({ id: num(r.id), title: String(r.title), starts_at: String(r.starts_at), status: String(r.status), confirmed: num(r.confirmed), present: num(r.present) }));
+
+  const mentorTools = new Set((await getProfile(u)).tools ?? []);
+  const people: MentoredSummary[] = [];
+  for (const m of mentorships.filter((x) => x.status === "active" || x.status === "completed")) {
+    const e = m.menteeId;
+    const goals = m.status === "active"
+      ? (await db.prepare(
+        `SELECT COUNT(*) AS total, SUM(CASE WHEN g.status = 'concluida' THEN 1 ELSE 0 END) AS done,
+           (SELECT COUNT(*) FROM goal_steps s JOIN learning_goals g2 ON g2.id = s.goal_id WHERE g2.mentee_id = ? AND s.done = 1) AS steps_done,
+           (SELECT COUNT(*) FROM goal_steps s JOIN learning_goals g2 ON g2.id = s.goal_id WHERE g2.mentee_id = ?) AS steps_total
+         FROM learning_goals g WHERE g.mentee_id = ?`
+      ).get(e, e, e)) as Record<string, unknown>
+      : null;
+    const member = (who: string) =>
+      `(p.owner_id = ${who} OR EXISTS (SELECT 1 FROM project_applications pa WHERE pa.project_id = p.id AND pa.user_id = ${who} AND pa.status = 'accepted'))`;
+    const joint = ((await db.prepare(
+      `SELECT p.id, p.title, p.status, p.tools,
+         (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id AND t.assignee_id = ? AND t.status = 'done') AS my_done,
+         (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id AND t.assignee_id = ?) AS my_total,
+         (SELECT COUNT(*) FROM project_deliveries d JOIN project_tasks t ON t.id = d.task_id WHERE t.project_id = p.id AND d.author_id = ? AND d.status = 'approved') AS deliveries
+       FROM projects p WHERE ${member("?")} AND ${member("?")} ORDER BY p.updated_at DESC, p.id DESC`
+    ).all(e, e, e, u, u, e, e)) as Record<string, unknown>[])
+      .map((r) => ({ id: num(r.id), title: String(r.title), status: String(r.status), tools: String(r.tools ?? ""), myDone: num(r.my_done), myTotal: num(r.my_total), deliveriesApproved: num(r.deliveries) }));
+    const attends = (who: string) =>
+      `(e.owner_id = ${who} OR EXISTS (SELECT 1 FROM event_registrations r WHERE r.event_id = e.id AND r.user_id = ${who} AND r.status <> 'cancelled'))`;
+    const jointEvents = ((await db.prepare(
+      `SELECT e.id, e.title, e.starts_at,
+         (SELECT r.checked_in_at FROM event_registrations r WHERE r.event_id = e.id AND r.user_id = ? AND r.status = 'approved') AS checked_in_at
+       FROM events e WHERE ${attends("?")} AND ${attends("?")} ORDER BY e.starts_at DESC`
+    ).all(e, u, u, e, e)) as Record<string, unknown>[])
+      .map((r) => ({ id: num(r.id), title: String(r.title), starts_at: String(r.starts_at), present: !!r.checked_in_at, checkedIn: r.checked_in_at ? String(r.checked_in_at) : null }));
+    const ids = (xs: { id: number }[]) => (xs.length ? xs.map((x) => x.id).join(",") : "0");
+    const personSeries = {
+      encontros: await dates("SELECT scheduled_at AS d FROM mentorship_meetings WHERE mentorship_id = ? AND status = 'completed'", m.id),
+      tarefas: await dates(`SELECT updated_at AS d FROM project_tasks WHERE assignee_id = ? AND status = 'done' AND project_id IN (${ids(joint)})`, e),
+      entregas: await dates(
+        `SELECT d.reviewed_at AS d FROM project_deliveries d JOIN project_tasks t ON t.id = d.task_id
+         WHERE d.author_id = ? AND d.status = 'approved' AND t.project_id IN (${ids(joint)})`, e),
+      presencas: jointEvents.map((x) => x.checkedIn).filter(Boolean),
+    };
+    const profile = await getProfile(e);
+    const tools = profile.tools ?? [];
+    const learnTools = profile.learnTools ?? [];
+    people.push({
+      id: e, name: m.name, status: m.status, since: m.since, meetings: m.meetings, minutes: m.minutes,
+      goals: goals ? { total: num(goals.total), done: num(goals.done), stepsDone: num(goals.steps_done), stepsTotal: num(goals.steps_total) } : null,
+      projects: joint.map((p) => ({ id: p.id, title: p.title, status: p.status, myDone: p.myDone, myTotal: p.myTotal, deliveriesApproved: p.deliveriesApproved })),
+      events: jointEvents.map((x) => ({ id: x.id, title: x.title, starts_at: x.starts_at, present: x.present })),
+      tools, learnTools, canTeach: learnTools.filter((t) => mentorTools.has(t)),
+      practiced: practicedTools(joint.map((p) => ({ tools: p.tools, done: p.myDone }))),
+      months: monthlyCounts(personSeries, months),
+    });
+  }
+
+  const rating = (await db.prepare(
+    "SELECT COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE kind = 'mentorship' AND subject_id = ? AND subject_role = 'mentor'"
+  ).get(u)) as { n: number; avg: number | null };
+  const ratingCount = num(rating.n);
+  const goalsReached = num(((await db.prepare(
+    `SELECT COUNT(*) AS n FROM learning_goals WHERE status = 'concluida'
+     AND mentee_id IN (SELECT mentee_id FROM mentorships WHERE mentor_id = ? AND status IN ('active','completed'))`
+  ).get(u)) as { n: number }).n);
+  const minutes = mentorships.reduce((s, m) => s + m.minutes, 0);
+  const tasksDone = projects.reduce((s, p) => s + p.tasksDone, 0);
+  const tasksTotal = projects.reduce((s, p) => s + p.tasksTotal, 0);
+
+  const numbers: EvolutionNumber[] = [
+    { key: "mentorados", label: "Mentorados ativos", value: String(mentorships.filter((m) => m.status === "active").length), note: count(mentorships.filter((m) => m.status === "completed").length, "mentoria concluida", "mentorias concluidas") },
+    { key: "horas", label: "Horas de mentoria", value: hours(minutes), note: count(series.encontros.length, "encontro concluido", "encontros concluidos") },
+    { key: "metas", label: "Metas atingidas pelos mentorados", value: String(goalsReached) },
+    { key: "eventos", label: "Eventos organizados", value: String(events.length), note: count(series.presencas.length, "presenca", "presencas") },
+    { key: "projetos", label: "Projetos", value: String(projects.length), note: `${tasksDone}/${tasksTotal} tarefas feitas` },
+    { key: "certificados", label: "Certificados emitidos", value: String(series.certificados.length) },
+    {
+      key: "nota", label: "Nota media dos mentorados",
+      value: ratingCount >= REVIEW_MIN_SHOW ? (Math.round(num(rating.avg) * 10) / 10).toString().replace(".", ",") : "—",
+      note: ratingCount >= REVIEW_MIN_SHOW ? count(ratingCount, "avaliacao", "avaliacoes") : `Aparece a partir de ${REVIEW_MIN_SHOW} avaliacoes`,
+    },
+  ];
+
+  return {
+    numbers, series: MENTOR_SERIES, months: monthlyCounts(series, months), projects, events,
+    mentorships: mentorships.map((x) => ({ id: x.id, name: x.name, status: x.status, since: x.since, meetings: x.meetings, minutes: x.minutes, myRating: x.myRating })),
+    mentored: { series: MENTORED_SERIES, all: sumMonths(people.map((p) => p.months), months), people },
+  };
 }

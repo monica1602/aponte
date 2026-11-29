@@ -5,10 +5,10 @@ test("minha evolucao: so o proprio mentorado ve, e o admin ve a mesma evolucao",
   const anon = await (await browser.newContext({ baseURL: MAIN })).newPage();
   await anon.goto("/minha-evolucao");
   await expect(anon).toHaveURL(/\/login/);
-  const mentor = await (await browser.newContext({ baseURL: MAIN })).newPage();
-  await login(mentor, "carlos@ponte.dev");
-  await mentor.goto("/minha-evolucao");
-  await expect(mentor).toHaveURL(/\/dashboard$/);
+  const company = await (await browser.newContext({ baseURL: MAIN })).newPage();
+  await login(company, "contato@techcorp.dev");
+  await company.goto("/minha-evolucao");
+  await expect(company).toHaveURL(/\/dashboard$/);
   const [{ id: pedro }] = await sql<{ id: number }>("main", "SELECT id FROM users WHERE email = ?", ["pedro@email.com"]);
   const goal = unique("Meta evolucao");
   await sql("main", "INSERT INTO learning_goals (mentee_id, title) VALUES (?,?)", [pedro, goal]);
@@ -35,4 +35,28 @@ test("minha evolucao: so o proprio mentorado ve, e o admin ve a mesma evolucao",
   } finally {
     await sql("main", "DELETE FROM learning_goals WHERE title = ?", [goal]);
   }
+});
+
+test("minha evolucao do mentor: propria evolucao e mentorados, e o admin ve a mesma", async ({ browser }) => {
+  const page = await (await browser.newContext({ baseURL: MAIN })).newPage();
+  await login(page, "carlos@ponte.dev");
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "Ver minha evolucao →" }).click();
+  await expect(page).toHaveURL(/\/minha-evolucao$/);
+  await expect(page.getByRole("list", { name: "Numeros da evolucao" }).locator("li")).toHaveCount(7);
+  const mentored = page.getByRole("region", { name: /Meus mentorados/ });
+  await expect(mentored.getByRole("list", { name: "Mentorados" }).getByRole("listitem").filter({ hasText: "Maria Clara" })).toHaveCount(1);
+  await expect(mentored.getByText("Joao Pedro")).toHaveCount(0);
+  await mentored.getByRole("combobox").selectOption({ label: "Maria Clara" });
+  await expect(mentored.getByRole("img", { name: "Evolucao dos mentorados nos ultimos 12 meses" })).toBeVisible();
+  await expectFitsMobile(page);
+
+  const [{ id: carlos }] = await sql<{ id: number }>("main", "SELECT id FROM users WHERE email = ?", ["carlos@ponte.dev"]);
+  const admin = await (await browser.newContext({ baseURL: MAIN })).newPage();
+  await adminLogin(admin);
+  await admin.goto(`/admin/usuarios/${carlos}`);
+  const evo = admin.getByRole("region", { name: "Evolucao" });
+  await expect(evo.getByRole("region", { name: /Meus mentorados/ }).getByRole("list", { name: "Mentorados" }).getByRole("listitem").filter({ hasText: "Maria Clara" })).toHaveCount(1);
+  await admin.setViewportSize({ width: 390, height: 844 });
+  expect(await evo.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });

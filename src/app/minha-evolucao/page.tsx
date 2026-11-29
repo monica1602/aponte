@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { menteeEvolution } from "@/lib/evolution";
-import { MenteeEvolutionView } from "@/components/evolution";
+import { menteeEvolution, mentorEvolution } from "@/lib/evolution";
+import { MenteeEvolutionView, MentorEvolutionView } from "@/components/evolution";
 import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +12,17 @@ export default async function MinhaEvolucaoPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   if (user.must_change_password) redirect("/primeiro-acesso");
+  if (user.role === "mentor") {
+    const data = await mentorEvolution(user.id);
+    return (
+      <div className="pb-10">
+        <PageHeader eyebrow="Acompanhamento" title="Minha evolucao">
+          Sua evolucao como mentor e a dos seus mentorados, so no que envolve voce. So voce e a administracao da Ponte veem esta pagina.
+        </PageHeader>
+        <MentorEvolutionView data={data} />
+      </div>
+    );
+  }
   if (user.role !== "mentee") redirect("/dashboard");
   const data = await menteeEvolution(user.id);
   return (

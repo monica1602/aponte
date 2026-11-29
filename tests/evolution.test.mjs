@@ -110,3 +110,82 @@ test("nota media dos mentores so aparece a partir de 3 avaliacoes", async () => 
   assert.equal(n.value, "4,3");
   assert.equal(n.note, "3 avaliacoes");
 });
+
+test("mentor: propria evolucao e mentorados so no que envolve ele", async () => {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const ts = `${today} 10:00:00`;
+  const m = await newUser("evo-m@x.test", "mentor");
+  const o = await newUser("evo-o@x.test", "mentor");
+  const a = await newUser("evo-a@x.test", "mentee");
+  const b = await newUser("evo-b@x.test", "mentee");
+  const c = await newUser("evo-c@x.test", "mentee");
+  await run("INSERT INTO profiles (user_id, data) VALUES (?,?)", m, JSON.stringify({ tools: ["SQL", "Figma"] }));
+  await run("INSERT INTO profiles (user_id, data) VALUES (?,?)", a, JSON.stringify({ tools: ["Excel"], learnTools: ["SQL", "Python"] }));
+  const ma = await run("INSERT INTO mentorships (mentor_id, mentee_id, status) VALUES (?,?, 'active')", m, a);
+  await run("INSERT INTO mentorships (mentor_id, mentee_id, status, completed_at) VALUES (?,?, 'completed', ?)", m, b, ts);
+  await run("INSERT INTO mentorships (mentor_id, mentee_id, status) VALUES (?,?, 'pending')", m, c);
+  const oa = await run("INSERT INTO mentorships (mentor_id, mentee_id, status) VALUES (?,?, 'active')", o, a);
+  await run("INSERT INTO mentorship_meetings (mentorship_id, scheduled_at, duration_minutes, status) VALUES (?,?,60,'completed')", ma, `${today}T10:00`);
+  await run("INSERT INTO mentorship_meetings (mentorship_id, scheduled_at, duration_minutes, status) VALUES (?,?,60,'completed')", oa, `${today}T11:00`);
+
+  const p1 = await run("INSERT INTO projects (owner_id, kind, title, tools) VALUES (?, 'educacional', 'Do Mentor', 'SQL, Python')", m);
+  const p2 = await run("INSERT INTO projects (owner_id, kind, title, tools) VALUES (?, 'educacional', 'Do Outro', 'Excel')", o);
+  const p3 = await run("INSERT INTO projects (owner_id, kind, title) VALUES (?, 'educacional', 'Da Mentorada')", a);
+  await run("INSERT INTO project_applications (project_id, user_id, status) VALUES (?,?, 'accepted')", p1, a);
+  await run("INSERT INTO project_applications (project_id, user_id, status) VALUES (?,?, 'accepted')", p2, a);
+  await run("INSERT INTO project_applications (project_id, user_id, status) VALUES (?,?, 'accepted')", p3, m);
+  const t1 = await run("INSERT INTO project_tasks (project_id, assignee_id, title, status, updated_at) VALUES (?,?, 'T1', 'done', ?)", p1, a, ts);
+  await run("INSERT INTO project_tasks (project_id, assignee_id, title, status, updated_at) VALUES (?,?, 'T2', 'done', ?)", p2, a, ts);
+  await run("INSERT INTO project_deliveries (task_id, author_id, status, reviewed_at) VALUES (?,?, 'approved', ?)", t1, a, ts);
+
+  const ev = (owner, title) => run("INSERT INTO events (owner_id, title, modality, starts_at, ends_at) VALUES (?,?, 'online', ?, ?)", owner, title, `${today}T09:00`, `${today}T10:00`);
+  const reg = (e, user, checked) => run("INSERT INTO event_registrations (event_id, user_id, status, lgpd_accepted_at, checked_in_at) VALUES (?,?, 'approved', ?, ?)", e, user, ts, checked ? ts : null);
+  const e1 = await ev(m, "Do Mentor");
+  const e2 = await ev(o, "So da Mentorada");
+  const e3 = await ev(o, "Os Dois Foram");
+  await reg(e1, a, true);
+  await reg(e2, a, true);
+  await reg(e3, a, false);
+  await reg(e3, m, true);
+  await run("INSERT INTO certificates (user_id, event_id, issued_by, title, verification_code, issued_at) VALUES (?,?,?, 'Cert', 'EVO-MENTOR-1', ?)", a, e1, m, ts);
+
+  await run("INSERT INTO learning_goals (mentee_id, title, status) VALUES (?, 'Meta A', 'concluida')", a);
+  await run("INSERT INTO learning_goals (mentee_id, title) VALUES (?, 'Meta B')", b);
+
+  const d = await evo.mentorEvolution(m, now);
+  assert.equal(num(d, "mentorados").value, "1");
+  assert.equal(num(d, "mentorados").note, "1 mentoria concluida");
+  assert.equal(num(d, "horas").value, "1");
+  assert.equal(num(d, "metas").value, "1");
+  assert.equal(num(d, "eventos").value, "1");
+  assert.equal(num(d, "projetos").value, "1");
+  assert.equal(num(d, "projetos").note, "1/1 tarefas feitas");
+  assert.equal(num(d, "certificados").value, "1");
+  assert.deepEqual(d.months.at(-1).values, { encontros: 1, mentorias: 1, presencas: 1, tarefas: 1, certificados: 1 });
+  assert.deepEqual(d.projects.map((p) => [p.title, p.participants, p.deliveriesApproved]), [["Do Mentor", 1, 1]]);
+  assert.deepEqual(d.events.map((e) => [e.title, e.confirmed, e.present]), [["Do Mentor", 1, 1]]);
+
+  assert.deepEqual(d.mentored.people.map((p) => p.id).sort(), [a, b].sort());
+  const pa = d.mentored.people.find((p) => p.id === a);
+  assert.deepEqual([pa.meetings, pa.minutes], [1, 60]);
+  assert.deepEqual(pa.goals, { total: 1, done: 1, stepsDone: 0, stepsTotal: 0 });
+  assert.deepEqual(pa.projects.map((p) => [p.title, p.myDone, p.myTotal, p.deliveriesApproved]).sort(), [["Da Mentorada", 0, 0, 0], ["Do Mentor", 1, 1, 1]]);
+  assert.deepEqual(pa.events.map((e) => [e.title, e.present]).sort(), [["Do Mentor", true], ["Os Dois Foram", false]]);
+  assert.deepEqual(pa.canTeach, ["SQL"]);
+  assert.deepEqual(pa.practiced, [{ label: "Python", value: 1 }, { label: "SQL", value: 1 }]);
+  assert.deepEqual(pa.months.at(-1).values, { encontros: 1, tarefas: 1, entregas: 1, presencas: 1 });
+  assert.equal(d.mentored.people.find((p) => p.id === b).goals, null);
+  assert.deepEqual(d.mentored.all.at(-1).values, { encontros: 1, tarefas: 1, entregas: 1, presencas: 1 });
+
+  const other = await evo.mentorEvolution(o, now);
+  assert.deepEqual(other.mentored.people.map((p) => p.id), [a]);
+  assert.deepEqual(other.mentored.people[0].projects.map((p) => p.title), ["Do Outro"]);
+});
+
+test("mentor sem dados: tudo zerado, sem mentorados", async () => {
+  const d = await evo.mentorEvolution(await newUser("evo-m-vazio@x.test", "mentor"));
+  assert.equal(d.mentored.people.length, 0);
+  assert.equal(num(d, "horas").value, "0");
+  assert.equal(num(d, "nota").value, "—");
+});
