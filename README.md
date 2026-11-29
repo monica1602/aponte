@@ -239,7 +239,7 @@ Na Vercel o banco precisa ser PostgreSQL: o disco das funcoes serverless e tempo
    e `CALLMEBOT_API_KEY` (chave gratuita do CallMeBot). As mensagens levam so nomes, sem e-mails.
    Os mesmos avisos vao por e-mail para `ADMIN_ALERT_EMAIL` quando `RESEND_API_KEY` estiver configurada.
    Para o chat de duvidas responder com IA, cadastre `GEMINI_API_KEY` (chave gratuita em
-   https://aistudio.google.com/apikey). Opcional: `GEMINI_MODEL` (padrao `gemini-2.5-flash`). Sem a chave,
+   https://aistudio.google.com/apikey). Opcional: `GEMINI_MODEL` (padrao `gemini-3.8-flash`; se ele estiver sobrecarregado, o site tenta 1 vez o `gemini-flash-lite-latest`). Sem a chave,
    o chat sempre oferece as 2 opcoes: esperar a equipe (Admin -> Duvidas) ou enviar por e-mail.
    Para os PDFs de certificado sairem com assinatura digital da Ponte, cadastre
    `CERTIFICATE_SIGNING_P12` (arquivo `.p12` do certificado em base64) e

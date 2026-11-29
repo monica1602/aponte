@@ -115,42 +115,50 @@ export function geminiConfigured(): boolean {
   return !!process.env.GEMINI_API_KEY?.trim();
 }
 
+export const GEMINI_MODEL = "gemini-3.8-flash";
+/** Modelo mais leve, usado 1 vez quando o principal esta sobrecarregado (503), no limite (429) ou demora mais de 12 s. */
+export const GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest";
+
 export async function askGemini(question: string, texts: Record<string, string>): Promise<HelpReply> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) return { kind: "unknown", reason: "unavailable" };
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL?.trim() || GEMINI_MODEL;
   const base = (process.env.GEMINI_API_URL?.trim() || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
-  const body = {
-    systemInstruction: { parts: [{ text: HELP_SYSTEM }] },
-    contents: [{ role: "user", parts: [{ text: helpPrompt(question, texts) }] }],
-    generationConfig: {
-      temperature: 0,
-      maxOutputTokens: 1024,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: { found: { type: "BOOLEAN" }, answer: { type: "STRING" }, sources: { type: "ARRAY", items: { type: "STRING" } } },
-        required: ["found", "answer", "sources"],
+  const prompt = helpPrompt(question, texts);
+  const models = model === GEMINI_FALLBACK_MODEL ? [model] : [model, GEMINI_FALLBACK_MODEL];
+  for (const [i, m] of models.entries()) {
+    const last = i === models.length - 1;
+    const body = {
+      systemInstruction: { parts: [{ text: HELP_SYSTEM }] },
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0,
+        maxOutputTokens: 2048,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: { found: { type: "BOOLEAN" }, answer: { type: "STRING" }, sources: { type: "ARRAY", items: { type: "STRING" } } },
+          required: ["found", "answer", "sources"],
+        },
+        ...(m.startsWith("gemini-2.5-flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
-      ...(model.includes("flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-    },
-  };
-  try {
-    const res = await fetch(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!res.ok) {
-      log("warn", "chat-duvidas", `Gemini respondeu ${res.status}`);
-      return { kind: "unknown", reason: "unavailable" };
+    };
+    try {
+      const res = await fetch(`${base}/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(last ? 20000 : 12000),
+      });
+      if (res.ok) return parseHelpAnswer(await res.json());
+      log("warn", "chat-duvidas", `Gemini respondeu ${res.status} (${m})`);
+      if (res.status !== 503 && res.status !== 429) break;
+    } catch (e) {
+      log("warn", "chat-duvidas", `Falha ao chamar o Gemini (${m}): ${(e as Error).message}`);
+      if ((e as Error).name !== "TimeoutError") break;
     }
-    return parseHelpAnswer(await res.json());
-  } catch (e) {
-    log("warn", "chat-duvidas", `Falha ao chamar o Gemini: ${(e as Error).message}`);
-    return { kind: "unknown", reason: "unavailable" };
   }
+  return { kind: "unknown", reason: "unavailable" };
 }
 
 export type HelpQuestion = { id: number; user_id: number; question: string; status: "open" | "answered"; answer: string; created_at: string; answered_at: string | null };

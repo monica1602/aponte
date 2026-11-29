@@ -9,6 +9,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ponte-help-"));
 process.env.DATABASE_PATH = path.join(dir, "test.db");
 
 let db, help, retention, server, base, lastBody;
+const calls = [];
 before(async () => {
   db = await import("../src/lib/db.ts");
   help = await import("../src/lib/help.ts");
@@ -18,7 +19,20 @@ before(async () => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      if (req.method === "POST" && req.url.includes("modelo-ocupado")) {
+        calls.push(req.url);
+        res.writeHead(503);
+        res.end("{}");
+        return;
+      }
+      if (req.method === "POST" && req.url.includes("modelo-invalido")) {
+        calls.push(req.url);
+        res.writeHead(404);
+        res.end("{}");
+        return;
+      }
       if (req.method === "POST") {
+        calls.push(req.url);
         lastBody = { url: req.url, key: req.headers["x-goog-api-key"], json: JSON.parse(body) };
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(reply({ found: true, answer: "Abra Mentores.", sources: ["sou-mentorado"] })));
@@ -92,10 +106,20 @@ test("sem chave, o chat diz que nao sabe; com chave, chama o Gemini sem expor a 
   process.env.GEMINI_API_URL = base;
   const r = await help.askGemini("Como peço mentoria?", { sobre: "Texto" });
   assert.equal(r.kind, "answer");
-  assert.equal(lastBody.url, "/v1beta/models/gemini-2.5-flash:generateContent");
+  assert.equal(lastBody.url, "/v1beta/models/gemini-3.8-flash:generateContent");
+  assert.equal(lastBody.json.generationConfig.thinkingConfig, undefined);
   assert.equal(lastBody.key, "chave-teste");
   assert.equal(lastBody.json.generationConfig.temperature, 0);
   assert.match(lastBody.json.contents[0].parts[0].text, /PERGUNTA:\nComo peço mentoria\?$/);
+  calls.length = 0;
+  process.env.GEMINI_MODEL = "modelo-ocupado";
+  assert.equal((await help.askGemini("Oi?", {})).kind, "answer", "modelo ocupado: tenta o mais leve");
+  assert.deepEqual(calls, ["/v1beta/models/modelo-ocupado:generateContent", "/v1beta/models/gemini-flash-lite-latest:generateContent"]);
+  calls.length = 0;
+  process.env.GEMINI_MODEL = "modelo-invalido";
+  assert.deepEqual(await help.askGemini("Oi?", {}), { kind: "unknown", reason: "unavailable" });
+  assert.equal(calls.length, 1, "erro que nao e de sobrecarga nao tenta de novo");
+  delete process.env.GEMINI_MODEL;
   process.env.GEMINI_API_URL = "http://127.0.0.1:1";
   assert.deepEqual(await help.askGemini("Oi?", {}), { kind: "unknown", reason: "unavailable" });
   delete process.env.GEMINI_API_KEY;
