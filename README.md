@@ -8,7 +8,7 @@
 ## Avalie em 3 minutos
 - **Demo no ar:** https://aponte-eight.vercel.app
 - **Vídeo (produto funcionando):** https://youtu.be/6DFTE044Emg
-- **Conta de teste:** `marcelateste@email.com` (perfil mentorada)
+- **Conta de teste:** `marcelateste@email.com` / `Pitukapp16@` (perfil mentorada)
 - Roteiro: home → entre com a conta de teste → `/mentores` (compatibilidade
   calculada e explicável) → `/projetos` → assistente de IA (canto inferior direito)
 
