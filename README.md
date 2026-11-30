@@ -1,3 +1,29 @@
+# A Ponte — Hack Brasil 2026 · Trilha Acesso à Educação
+
+> Milhões se formam sem porta de entrada: sem experiência não conseguem o emprego,
+> e sem o emprego não conseguem a experiência. A Ponte quebra o ciclo — mentoria
+> gratuita com profissionais experientes + construção em público = competência
+> provada, não declarada.
+
+## Avalie em 3 minutos
+- **Demo no ar:** https://aponte-eight.vercel.app
+- **Vídeo (produto funcionando):** https://youtu.be/6DFTE044Emg
+- **Conta de teste:** `marcelateste@email.com` (perfil mentorada)
+- Roteiro: home → entre com a conta de teste → `/mentores` (compatibilidade
+  calculada e explicável) → `/projetos` → assistente de IA (canto inferior direito)
+
+## Destaques técnicos
+- **Matching determinístico e explicável** — 6 critérios ponderados, sem caixa-preta (tabela abaixo)
+- **Assistente de IA (Gemini)** — responde com base nos textos do próprio site
+- **Privacidade por aceite** — perfil público e consentimentos opcionais, revogáveis
+- **Certificados verificáveis** por código público
+- Mesma query em SQLite (local) e PostgreSQL (Neon/produção) — `src/lib/sql.ts`
+- Testes e2e, backup diário criptografado com restore testado, health check + monitoramento
+
+---
+
+# Documentação completa
+
 # Ponte
 
 Comunidade aberta que conecta **profissionais experientes** (mentores e empresas)
